@@ -1,0 +1,222 @@
+name: OurClass private VPS deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      vps_ip:
+        description: 'Public IPv4 address confirmed in the hosting control panel'
+        required: true
+        type: string
+      expected_hostname:
+        description: 'VPS hostname displayed in the hosting control panel'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ourclass-private-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'Ourcresta/ourclass' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      VPS_IP: ${{ inputs.vps_ip }}
+      EXPECTED_HOSTNAME: ${{ inputs.expected_hostname }}
+    steps:
+      - name: Generate one-time SSH key on the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os, ipaddress, re
+          assert ipaddress.ip_address(os.environ["VPS_IP"]).version == 4
+          assert ipaddress.ip_address(os.environ["VPS_IP"]).is_global
+          assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{1,252}", os.environ["EXPECTED_HOSTNAME"])
+          PY
+          umask 077
+          mkdir "$RUNNER_TEMP/ourclass-ssh"
+          ssh-keygen -q -t ed25519 -N '' -C "ourclass-temporary-deploy-${GITHUB_RUN_ID}" -f "$RUNNER_TEMP/ourclass-ssh/id"
+          # Only the PUBLIC key is printed. The private key never leaves this runner.
+          echo 'Add this temporary public key to the new VPS in its control panel:'
+          cat "$RUNNER_TEMP/ourclass-ssh/id.pub"
+          echo "Waiting for deployment authorization; the key will be discarded on completion."
+
+      - name: Wait for SSH access and verify VPS identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/ourclass-ssh"
+          deadline=$((SECONDS+900))
+          while (( SECONDS < deadline )); do
+            if [[ ! -s "$d/known_hosts" ]]; then
+              ssh-keyscan -T 5 -t ed25519 "$VPS_IP" 2>/dev/null > "$d/scan" || true
+              if [[ -s "$d/scan" ]]; then
+                mv "$d/scan" "$d/known_hosts"
+                echo 'Pinned first-contact server host key:'
+                ssh-keygen -lf "$d/known_hosts"
+              fi
+            fi
+            if [[ -s "$d/known_hosts" ]] && ssh -o LogLevel=ERROR -o BatchMode=yes -o ConnectTimeout=7 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o IdentitiesOnly=yes -i "$d/id" "root@$VPS_IP" 'id -u; hostname; head -1 /etc/os-release' > "$d/identity" 2>/dev/null; then
+              mapfile -t identity < "$d/identity"
+              [[ "${identity[0]}" == "0" ]]
+              actual="${identity[1]}"
+              if [[ "$actual" != "$EXPECTED_HOSTNAME" && "$actual" != "${EXPECTED_HOSTNAME%%.*}" ]]; then
+                echo 'Hostname mismatch. Stopping before transmitting any application secrets.'
+                exit 1
+              fi
+              [[ "${identity[2]}" == *Ubuntu* ]]
+              touch "$d/authorized"
+              echo 'SSH administrator access and expected Ubuntu server hostname confirmed.'
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'The temporary key was not authorized by the VPS before the deadline.'
+          exit 1
+
+      - name: Install supported Docker runtime and checkout deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/ourclass-ssh"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o IdentitiesOnly=yes -o ServerAliveInterval=15 -i "$d/id" "root@$VPS_IP" bash -se -- "$GITHUB_SHA" <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          test "$#" -eq 1
+          [[ "$1" =~ ^[a-f0-9]{40}$ ]]
+          if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get install -y -qq docker.io docker-compose-v2 git ca-certificates curl openssl
+            systemctl enable --now docker
+          else
+            command -v git >/dev/null || (apt-get update -qq && apt-get install -y -qq git)
+          fi
+          docker --version
+          docker compose version
+          if [[ ! -e /opt/ourclass ]]; then
+            git clone --quiet --depth 1 --branch main https://github.com/Ourcresta/ourclass.git /opt/ourclass
+          fi
+          cd /opt/ourclass
+          [[ "$(git remote get-url origin)" == 'https://github.com/Ourcresta/ourclass.git' ]]
+          [[ -z "$(git status --porcelain)" ]]
+          git fetch --quiet --depth 1 origin "$1"
+          git checkout --quiet --detach "$1"
+          echo 'Deployment code checked out at verified revision.'
+          REMOTE
+
+      - name: Configure Gemini and persistent private deployment
+        shell: bash
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          OURCLASS_ACCESS_CODE: ${{ secrets.OURCLASS_ACCESS_CODE }}
+        run: |
+          set -euo pipefail
+          [[ "$GOOGLE_API_KEY" =~ ^[A-Za-z0-9_-]+$ ]] || { echo 'Gemini secret missing or invalid.'; exit 1; }
+          # Optional user-chosen code is restricted to a safe, strong format.
+          if [[ -n "$OURCLASS_ACCESS_CODE" && ! "$OURCLASS_ACCESS_CODE" =~ ^[A-Za-z0-9_-]{20,128}$ ]]; then
+            echo 'OURCLASS_ACCESS_CODE must be at least 20 characters using letters, digits, underscore or hyphen.'
+            exit 1
+          fi
+          d="$RUNNER_TEMP/ourclass-ssh"
+          # Secrets are passed over pinned SSH on stdin, never argv or logs.
+          printf '%s\n%s\n' "$GOOGLE_API_KEY" "$OURCLASS_ACCESS_CODE" |
+            ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o IdentitiesOnly=yes -i "$d/id" "root@$VPS_IP" '
+            set -eu
+            umask 077
+            IFS= read -r google_key
+            IFS= read -r access_code
+            conf="$HOME/.config/ourclass"
+            mkdir -p "$conf"
+            chmod 700 "$conf"
+            if [ ! -e "$conf/milesweb.env" ]; then
+              [ -n "$access_code" ] || access_code="$(openssl rand -hex 24)"
+              (set -C; printf "GOOGLE_API_KEY=%s\nPOSTGRES_PASSWORD=%s\nACCESS_CODE=%s\nOPENMAIC_SECRET_KEY=%s\n" "$google_key" "$(openssl rand -hex 32)" "$access_code" "$(openssl rand -hex 32)" > "$conf/milesweb.env")
+              echo "Private pilot secrets configured."
+            else
+              echo "Existing persistent credentials retained."
+            fi
+            chmod 600 "$conf/milesweb.env"
+          '
+
+      - name: Build and start private classroom services
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/ourclass-ssh"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o IdentitiesOnly=yes -o ServerAliveInterval=15 -i "$d/id" "root@$VPS_IP" bash -se <<'REMOTE'
+          set -euo pipefail
+          umask 077
+          cd /opt/ourclass
+          c=(docker compose --env-file "$HOME/.config/ourclass/milesweb.env" -f deploy/milesweb/compose.yaml)
+          "${c[@]}" config --quiet
+          # Neither app nor database has a host-published port.
+          echo 'Building OurClass image (this can take several minutes).'
+          if ! "${c[@]}" build app > /var/log/ourclass-build.log 2>&1; then
+            echo 'Image build failed. Inspect /var/log/ourclass-build.log privately on the VPS.'
+            exit 1
+          fi
+          echo 'Image built; starting database and application.'
+          "${c[@]}" up -d --wait --wait-timeout 360 postgres app
+          "${c[@]}" ps
+          "${c[@]}" exec -T app node -e "fetch('http://127.0.0.1:3000/api/health').then(async r=>{const j=await r.json();if(!r.ok||!j.success||!j.accessCodeConfigured)process.exit(1);console.log('OurClass health and private access gate verified.')}).catch(()=>process.exit(1))"
+          REMOTE
+
+      - name: Wait for custom domain and enable HTTPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/ourclass-ssh"
+          domain=classrooms.ourshiksha.com
+          echo 'APP_READY: application is healthy and private. Point only the new classrooms DNS A record to the VPS now.'
+          deadline=$((SECONDS+900))
+          while (( SECONDS < deadline )); do
+            addresses="$(getent ahostsv4 "$domain" | awk '{print $1}' | sort -u || true)"
+            if [[ "$addresses" == "$VPS_IP" ]]; then break; fi
+            sleep 15
+          done
+          [[ "${addresses:-}" == "$VPS_IP" ]] || { echo 'DNS did not resolve to this VPS. Application remains private.'; exit 1; }
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o IdentitiesOnly=yes -o ServerAliveInterval=15 -i "$d/id" "root@$VPS_IP" '
+            set -eu
+            cd /opt/ourclass
+            docker compose --env-file "$HOME/.config/ourclass/milesweb.env" -f deploy/milesweb/compose.yaml up -d caddy
+          '
+          deadline=$((SECONDS+420))
+          while (( SECONDS < deadline )); do
+            if curl --silent --show-error --fail --max-time 15 "https://$domain/api/health" > "$RUNNER_TEMP/ourclass-health.json" 2>/dev/null &&
+              python -c 'import json,sys; o=json.load(open(sys.argv[1])); assert o["success"] and o["accessCodeConfigured"]' "$RUNNER_TEMP/ourclass-health.json" 2>/dev/null; then
+              echo 'HTTPS and private access gate verified: https://classrooms.ourshiksha.com'
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'HTTPS is not yet healthy. Inspect Caddy and DNS privately.'
+          exit 1
+
+      - name: Revoke temporary key and discard private key
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/ourclass-ssh"
+          if [[ -s "$d/id.pub" && -s "$d/known_hosts" && -f "$d/authorized" ]]; then
+            blob="$(awk '{print $2}' "$d/id.pub")"
+            ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o IdentitiesOnly=yes -i "$d/id" "root@$VPS_IP" bash -se -- "$blob" <<'REMOTE' || echo 'Remote key removal could not be verified; remove the temporary public key in the provider panel.'
+          set -euo pipefail
+          umask 077
+          f="$HOME/.ssh/authorized_keys"
+          if [[ -f "$f" ]]; then
+            tmp="$(mktemp "$HOME/.ssh/authorized_keys.XXXXXX")"
+            awk -v blob="$1" 'index($0,blob)==0' "$f" > "$tmp"
+            chmod 600 "$tmp"
+            mv "$tmp" "$f"
+          fi
+          echo 'Temporary key removed from authorized_keys.'
+          REMOTE
+          fi
+          rm -f "$d/id" "$d/id.pub" "$d/known_hosts" "$d/scan" "$d/identity" "$d/authorized"
