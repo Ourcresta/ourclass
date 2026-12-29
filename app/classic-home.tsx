@@ -903,6 +903,9 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
           ) : null}
         </div>
 
+        {brand.parentName && (
+          <p className="mb-1 text-xs font-medium text-muted-foreground">by {brand.parentName}</p>
+        )}
         {mobile && <h1 className="home-mobile-heading">{t('home.mobileTitle')}</h1>}
         {/* ── Slogan ── */}
         <p
@@ -1657,7 +1660,7 @@ export function ClassicHomePage({ maxDocumentBytes }: { maxDocumentBytes: number
           libraryUnavailable ? 'pt-5' : 'pt-12',
         )}
       >
-        {slots?.footer ?? 'OpenMAIC Open Source Project'}
+        {slots?.footer ?? 'OurClass by OurCresta · Based on OpenMAIC (MIT)'}
       </div>
     </div>
   );

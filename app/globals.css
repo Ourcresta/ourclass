@@ -616,3 +616,8 @@ body[data-maic-editor='true'] .editable-element-text li,
     font-size: max(16px, 0.9em) !important;
   }
 }
+
+/* OurClass wordmark keeps the original seal colors on dark backgrounds. */
+.dark img[src='/ourclass-logo.png'] {
+  content: url('/ourclass-logo-dark.png');
+}

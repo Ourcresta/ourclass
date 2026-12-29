@@ -51,7 +51,7 @@
     "examplesLabel": "Try an example",
     "examplePython": "Learn Python from scratch",
     "exampleFourier": "Explain the Fourier transform with intuitive examples",
-    "slogan": "Generative Learning in Multi-Agent Interactive Classroom",
+    "slogan": "Your AI-powered interactive classroom",
     "greetingWithName": "Hi, {{name}}"
   },
   "toolbar": {
@@ -244,7 +244,7 @@
     "error": {
       "invalidZip": "Invalid file. Please select a .maic.zip or .pptx file.",
       "damaged": "This file is damaged or incomplete. Export or download it again.",
-      "newerVersion": "This classroom was exported from a newer version of OpenMAIC. Update OpenMAIC, then import it again.",
+      "newerVersion": "This classroom was exported from a newer version of OurClass. Update OurClass, then import it again.",
       "tooLarge": "This classroom is too large. A classroom file can be up to 1 GB, and each image, audio or video in it up to 200 MB.",
       "storageFull": "Your storage is full. Delete classrooms or materials you no longer need, then try again.",
       "busy": "Too many classrooms are being imported. Try again when one has finished.",
@@ -1471,7 +1471,7 @@
       "connected": "{{name}} is connected",
       "notConnected": "{{name}} is not connected",
       "cancelled": "The connection was cancelled.",
-      "failed": "The connection could not be completed. Try again in OpenMAIC.",
+      "failed": "The connection could not be completed. Try again in OurClass.",
       "hint": "Sign in to {{name}} to use models with your subscription credits. No API key needed.",
       "enterCode": "Enter this code on the {{name}} page.",
       "copyAndOpen": "Copy and open {{name}}",
@@ -1520,9 +1520,9 @@
       "unavailable": "The order could not be placed. Try again."
     },
     "chatgptPlan": {
-      "usageLimit": "OpenMAIC has reached its limit on your ChatGPT plan. Check your usage in ChatGPT settings. https://chatgpt.com/settings/usage",
+      "usageLimit": "OurClass has reached its limit on your ChatGPT plan. Check your usage in ChatGPT settings. https://chatgpt.com/settings/usage",
       "connectInSettings": "Connect your ChatGPT account in Settings → Token Plan, then try again.",
-      "accountIneligible": "This account cannot use its ChatGPT plan in OpenMAIC. Choose another account or model.",
+      "accountIneligible": "This account cannot use its ChatGPT plan in OurClass. Choose another account or model.",
       "accountUnconfirmed": "ChatGPT couldn't confirm your account. Try again. If the problem persists, sign in again in settings.",
       "requestUnsupported": "Your ChatGPT plan does not support this request. Change the request or select another model.",
       "requestTooLarge": "The request is too large. Try a shorter conversation or fewer attachments.",
@@ -1532,9 +1532,9 @@
       "callbackSharingDisabled": "ChatGPT plan usage is off",
       "usingPlan": "Using ChatGPT plan",
       "callbackConnected": "ChatGPT is connected",
-      "callbackComplete": "You can close this tab and return to OpenMAIC.",
+      "callbackComplete": "You can close this tab and return to OurClass.",
       "callbackFailed": "ChatGPT sign-in did not finish",
-      "callbackReturn": "Return to OpenMAIC",
+      "callbackReturn": "Return to OurClass",
       "signIn": "Continue with ChatGPT",
       "signInAgain": "Sign in again",
       "signInHint": "Use models from your ChatGPT plan without an API key.",
@@ -1548,7 +1548,7 @@
       "returnAddress": "Return address",
       "pasteSubmit": "Connect",
       "refreshModels": "Refresh models",
-      "disconnectConfirm": "OpenMAIC will stop using your ChatGPT plan until you reconnect.",
+      "disconnectConfirm": "OurClass will stop using your ChatGPT plan until you reconnect.",
       "notRevoked": "The connection was removed here, but ChatGPT didn't confirm it. You can also disconnect OpenMAIC in your ChatGPT settings.",
       "sharingDisabled": "Plan usage wasn't allowed for OpenMAIC when you signed in. Sign in again and allow it.",
       "reauthRequired": "The ChatGPT connection has expired. Sign in again to continue.",
@@ -1556,7 +1556,7 @@
       "unavailableNotPersonal": "This provider is available on personal installations only.",
       "errorExpired": "This sign-in link is no longer valid. Sign in again.",
       "errorDenied": "The sign-in was cancelled in ChatGPT.",
-      "errorAccountMismatch": "This registration belongs to another ChatGPT account. Sign in with that account or choose “Use a different account” in OpenMAIC settings after disconnecting.",
+      "errorAccountMismatch": "This registration belongs to another ChatGPT account. Sign in with that account or choose “Use a different account” in OurClass settings after disconnecting.",
       "errorInvalidCallback": "That address doesn't belong to this sign-in. Copy the full address from the tab that opened after you approved.",
       "errorFailed": "ChatGPT couldn't complete the request. Try again.",
       "unavailable": "ChatGPT sign-in isn't available on this installation.",
@@ -2108,7 +2108,7 @@
       "checkBalance": "Check balance",
       "quotaUnavailableTitle": "Quota can't be looked up here for {{name}}",
       "quotaUnavailableBody": "Check what is left on the {{name}} site.",
-      "capsTitle": "Capabilities in OpenMAIC",
+      "capsTitle": "Capabilities in OurClass",
       "capsTitlePreview": "What connecting this plan enables",
       "capsCount": "{{serving}} active · {{included}} of {{total}} included",
       "capsCountPreview": "{{included}} of {{total}} capabilities included",
@@ -2159,7 +2159,7 @@
       "download": "Download",
       "detailFailed": "Could not load the skill details",
       "contentLabel": "Content",
-      "builtinDetailNote": "This skill ships with OpenMAIC. Download it to import into another agent workspace.",
+      "builtinDetailNote": "This skill ships with OurClass. Download it to import into another agent workspace.",
       "upload": "Upload",
       "uploading": "Uploading…",
       "uploadFailed": "Could not upload the skill. Check the file and try again.",
@@ -2857,7 +2857,7 @@
       "menu": "Account and settings",
       "profileSaved": "Saved",
       "language": "Language",
-      "about": "About OpenMAIC",
+      "about": "About OurClass",
       "aboutBody": "An open-source platform that turns any topic into an interactive classroom with AI teachers and classmates. Released under the MIT license.",
       "viewOnGithub": "View on GitHub",
       "docs": "Docs",
@@ -2896,8 +2896,8 @@
       "count": "{{index}} / {{total}}",
       "openGuide": "Take the sample class",
       "welcome": {
-        "title": "Welcome to OpenMAIC",
-        "body": "Say what you want to learn, and OpenMAIC makes an interactive class with an AI teacher and classmates."
+        "title": "Welcome to OurClass",
+        "body": "Say what you want to learn, and OurClass makes an interactive class with an AI teacher and classmates."
       },
       "start": {
         "title": "Start here",
@@ -2905,7 +2905,7 @@
       },
       "courses": {
         "title": "The sample class",
-        "body": "This 5-minute class was made with OpenMAIC too. Open it to see where a class happens."
+        "body": "This 5-minute class was made with OurClass too. Open it to see where a class happens."
       },
       "library": {
         "title": "Knowledge base",
@@ -3072,7 +3072,7 @@
     "settings": {
       "title": "Sandbox",
       "advanced": "Advanced: connection, desktop and limits",
-      "description": "Configure the shared execution environment for this OpenMAIC installation. Only the installation owner or a verified administrator can change it.",
+      "description": "Configure the shared execution environment for this OurClass installation. Only the installation owner or a verified administrator can change it.",
       "enabled": "Enable sandboxes and project workspace",
       "enabledStatus": "Sandbox configured",
       "disabledStatus": "Sandbox disabled or incomplete",
@@ -3095,7 +3095,7 @@
       "lifetimeMs": "Lifetime (seconds)",
       "maxActivePerOwner": "Per-owner concurrency",
       "maxActive": "Installation concurrency",
-      "limitsHint": "These limits apply to this OpenMAIC installation. Other deployments and direct SDK calls are not included.",
+      "limitsHint": "These limits apply to this OurClass installation. Other deployments and direct SDK calls are not included.",
       "save": "Save configuration",
       "saving": "Saving…",
       "refresh": "Refresh configuration",
@@ -3701,7 +3701,7 @@
       "theme": "Image appearance",
       "light": "Light",
       "dark": "Dark",
-      "preview": "Your OpenMAIC achievement image",
+      "preview": "Your OurClass achievement image",
       "save": "Save image",
       "saveHint": "On mobile, you can also press and hold the image to see available saving options.",
       "imageFailed": "The image could not be prepared. Please retry.",

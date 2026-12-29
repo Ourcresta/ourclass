@@ -676,10 +676,25 @@ function AboutDialog({
         <div className="flex flex-col items-center gap-3 px-2 pb-1 pt-3 text-center">
           <img src={brand.logoSrc} alt="" aria-hidden="true" className="h-9 w-auto" />
           <DialogTitle className="sr-only">{t('workspace.account.about')}</DialogTitle>
+          {brand.parentName && (
+            <p className="text-xs font-medium text-muted-foreground">by {brand.parentName}</p>
+          )}
           <p className="text-sm text-muted-foreground">{t('home.slogan')}</p>
           <DialogDescription className="text-[13px] leading-relaxed text-foreground/80">
             {t('workspace.account.aboutBody')}
           </DialogDescription>
+          <p className="text-xs text-muted-foreground">
+            Based on{' '}
+            <a
+              className="underline"
+              href="https://github.com/THU-MAIC/OpenMAIC"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              OpenMAIC
+            </a>{' '}
+            (MIT).
+          </p>
           {!githubHidden ? (
             <a
               href={OPENMAIC_GITHUB_URL}

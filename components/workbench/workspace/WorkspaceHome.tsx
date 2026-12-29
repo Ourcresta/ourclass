@@ -124,6 +124,11 @@ export function WorkspaceHome({
                 />
               )}
             </div>
+            {brand.parentName && (
+              <p className="mt-1 text-center text-xs font-medium text-muted-foreground">
+                by {brand.parentName}
+              </p>
+            )}
 
             <div className="mt-3.5 flex flex-col items-center justify-center gap-3 md:flex-row md:flex-wrap">
               <p

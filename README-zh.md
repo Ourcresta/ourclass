@@ -1,3 +1,13 @@
+<p align="center"><img src="public/ourclass-mark.png" width="140" alt="OurClass academic crest"/></p>
+
+# OurClass by OurCresta
+
+**Your AI-powered interactive classroom.** Create interactive lessons with AI teachers and classmates. OurClass is the OurCresta-branded fork of [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC), distributed under its [MIT license](LICENSE).
+
+The following upstream documentation is preserved for setup, technical reference, and attribution.
+
+---
+
 <!-- <p align="center">
   <img src="assets/logo-horizontal.png" alt="OpenMAIC" width="420"/>
 </p> -->

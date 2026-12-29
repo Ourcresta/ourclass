@@ -2823,7 +2823,7 @@
 /* The horizontal logo is drawn for light grounds: its "Open" is a dark ink
    that disappears on the dark canvas. Inverting and turning the hue half way
    round keeps the violet violet and lifts the ink to a light lavender. */
-.dark .ws-root .ws-wordmark {
+.dark .ws-root .ws-wordmark:not([src='/ourclass-logo.png']) {
   filter: invert(1) hue-rotate(180deg) brightness(1.08);
 }
 

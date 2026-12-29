@@ -25,6 +25,7 @@ import {
 import { loadLocaleResource } from '@/lib/i18n/load-resource';
 import { LOCALE_COOKIE, resolveRequestLocale } from '@/lib/i18n/resolve-locale';
 import { NativeChatContext } from '@/components/classroom/native-chat-context';
+import { DEFAULT_BRAND } from '@/lib/brand/brand-config';
 import { isPiNativeChildRuntimeEnabled } from '@/lib/config/feature-flags';
 
 // The UI font is loaded from @fontsource's stylesheet rather than next/font,
@@ -60,15 +61,16 @@ export async function generateViewport(): Promise<Viewport> {
   return {
     width: 'device-width',
     initialScale: 1,
+    themeColor: DEFAULT_BRAND.themeColor,
     ...(await valueOf<Viewport>(hostViewport)),
   };
 }
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: 'OpenMAIC',
+    title: 'OurClass | OurCresta',
     description:
-      'The open-source AI interactive classroom. Upload a PDF to instantly generate an immersive, multi-agent learning experience.',
+      'OurClass by OurCresta is an AI-powered interactive classroom. Upload a PDF to instantly generate an immersive, multi-agent learning experience.',
     ...(await valueOf<Metadata>(hostMetadata)),
   };
 }

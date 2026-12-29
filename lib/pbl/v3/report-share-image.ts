@@ -36,7 +36,7 @@ export async function renderReportShareImage(
   const printedDestination = destination ? reportShareDisplayUrl(destination) : '';
   const background = campaign?.backgrounds[theme];
   const [logo, qr, artwork] = await Promise.all([
-    loadImage('/openmaic-share-logo.png'),
+    loadImage(dark ? '/ourclass-logo-dark.png' : '/ourclass-logo.png'),
     destination ? qrPngDataUrl(destination).then(loadImage) : null,
     background ? loadImage(background) : null,
   ]);

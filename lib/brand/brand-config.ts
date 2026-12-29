@@ -11,6 +11,8 @@
 export interface BrandConfig {
   /** Full product name (page titles, logo alt text). */
   productName: string;
+  /** Parent organization for this product. */
+  parentName?: string;
   /** Short name for space-constrained spots. */
   shortName: string;
   /** Horizontal logo asset under `public/`. */
@@ -25,10 +27,11 @@ export interface BrandConfig {
 
 /** The default brand: the product itself, with no vendor overrides. */
 export const DEFAULT_BRAND: BrandConfig = {
-  productName: 'OpenMAIC',
-  shortName: 'OpenMAIC',
-  logoSrc: '/logo-horizontal.png',
+  productName: 'OurClass',
+  parentName: 'OurCresta',
+  shortName: 'OurClass',
+  logoSrc: '/ourclass-logo.png',
   logoHasWordmark: true,
-  markSrc: '/openmaic-mark.png',
-  themeColor: '#722ed1',
+  markSrc: '/ourclass-mark.png',
+  themeColor: '#17365b',
 };
