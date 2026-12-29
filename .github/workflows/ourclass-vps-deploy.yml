@@ -1,9 +1,6 @@
 name: OurClass private VPS deployment
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/ourclass-vps-deploy.yml']
   workflow_dispatch:
     inputs:
       verified_host_key:
@@ -25,13 +22,13 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.repository == 'Ourcresta/ourclass' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Deploy OurClass using independently verified RSA identity')
+    if: github.repository == 'Ourcresta/ourclass' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 65
     env:
       VPS_IP: "201.7.16.232"
       EXPECTED_HOSTNAME: "vps-intel-8gb-424.hexacraft.in"
-      VERIFIED_HOST_KEY: ${{ inputs.verified_host_key || 'SHA256:TjK5VMZOVTnTFCTjCd3bjf02HkbRHdzUcGrIiu5WrWE' }}
+      VERIFIED_HOST_KEY: ${{ inputs.verified_host_key }}
     steps:
       - name: Generate one-time SSH key on the runner
         shell: bash
