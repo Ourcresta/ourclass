@@ -1,0 +1,46 @@
+name: One-time encrypted OurClass configuration transfer
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ourclass-gemini-transfer.yml']
+permissions:
+  contents: write
+jobs:
+  transfer:
+    if: github.repository == 'Ourcresta/ourclass' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Encrypt Gemini secret for verified OurClass VPS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Install age from Ubuntu repositories
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+      - name: Encrypt the configured Gemini secret on the runner
+        shell: bash
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          RECIPIENT: 'age1sahgclvgufwrwgcqvjkv87geyx79tg3h9z6nf4xk6mhls3unlsrs7zp505'
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$GOOGLE_API_KEY" =~ ^[A-Za-z0-9_-]{20,128}$ ]] || { echo 'The configured Gemini secret is missing or not in the expected format.'; exit 1; }
+          printf '%s\n' "$GOOGLE_API_KEY" | age -r "$RECIPIENT" -o "$RUNNER_TEMP/gemini.age"
+          unset GOOGLE_API_KEY
+          test -s "$RUNNER_TEMP/gemini.age"
+          echo 'Encrypted payload prepared for the VPS public key. No plaintext key was printed.'
+      - name: Publish temporary ciphertext only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: 'ourclass-setup-20261230'
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/gemini.age"
+          gh release create "$TAG" "$RUNNER_TEMP/gemini.age" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'Temporary OurClass setup envelope' --notes 'One-time age-encrypted configuration envelope. Not an application release. Only the designated VPS has its decryption key. The asset and tag will be deleted after import.'
+          sha256sum "$RUNNER_TEMP/gemini.age"
+      - name: Remove runner ciphertext
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/gemini.age"
