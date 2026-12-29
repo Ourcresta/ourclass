@@ -1,6 +1,9 @@
 name: OurClass private VPS deployment
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ourclass-vps-deploy.yml']
   workflow_dispatch:
     inputs:
       verified_host_key:
@@ -22,13 +25,13 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.repository == 'Ourcresta/ourclass' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Ourcresta/ourclass' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Deploy OurClass using independently verified RSA identity')
     runs-on: ubuntu-latest
     timeout-minutes: 65
     env:
       VPS_IP: "201.7.16.232"
       EXPECTED_HOSTNAME: "vps-intel-8gb-424.hexacraft.in"
-      VERIFIED_HOST_KEY: ${{ inputs.verified_host_key }}
+      VERIFIED_HOST_KEY: ${{ inputs.verified_host_key || 'SHA256:TjK5VMZOVTnTFCTjCd3bjf02HkbRHdzUcGrIiu5WrWE' }}
     steps:
       - name: Generate one-time SSH key on the runner
         shell: bash
@@ -45,7 +48,7 @@ jobs:
           mkdir "$RUNNER_TEMP/ourclass-ssh"
           ssh-keygen -q -t ed25519 -N '' -C "ourclass-temporary-deploy-${GITHUB_RUN_ID}" -f "$RUNNER_TEMP/ourclass-ssh/id"
           # Only the PUBLIC key is printed. The private key never leaves this runner.
-          echo 'Add this temporary public key to the new VPS in its control panel:'
+          echo "Add this temporary public key to root's authorized_keys from the authenticated VPS console:"
           cat "$RUNNER_TEMP/ourclass-ssh/id.pub"
           echo "Waiting for deployment authorization; the key will be discarded on completion."
 
@@ -56,7 +59,7 @@ jobs:
           set -euo pipefail
           d="$RUNNER_TEMP/ourclass-ssh"
           [[ "$VERIFIED_HOST_KEY" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]]
-          ssh-keyscan -T 10 -t ed25519 "$VPS_IP" 2>/dev/null > "$d/scan"
+          ssh-keyscan -T 10 -t rsa "$VPS_IP" 2>/dev/null > "$d/scan"
           candidate="$(ssh-keygen -lf "$d/scan" | awk '{print $2}' | sort -u)"
           if [[ "$candidate" != "$VERIFIED_HOST_KEY" ]]; then
             echo 'SSH host fingerprint mismatch: refusing password authentication.'
@@ -88,7 +91,7 @@ jobs:
           SSH_ASKPASS="$d/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=:0 ssh -T \
             -o BatchMode=no -o LogLevel=ERROR -o ConnectTimeout=10 \
             -o NumberOfPasswordPrompts=1 -o PreferredAuthentications=password \
-            -o PubkeyAuthentication=no -o HostKeyAlgorithms=ssh-ed25519 \
+            -o PubkeyAuthentication=no -o HostKeyAlgorithms=rsa-sha2-512,rsa-sha2-256 \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \
             "root@$VPS_IP" bash -se -- "$blob" "$EXPECTED_HOSTNAME" "$GITHUB_RUN_ID" <<'REMOTE'
           set -euo pipefail
@@ -123,7 +126,7 @@ jobs:
           deadline=$((SECONDS+900))
           while (( SECONDS < deadline )); do
             if [[ ! -s "$d/known_hosts" ]]; then
-              ssh-keyscan -T 5 -t ed25519 "$VPS_IP" 2>/dev/null > "$d/scan" || true
+              ssh-keyscan -T 5 -t rsa "$VPS_IP" 2>/dev/null > "$d/scan" || true
               if [[ -s "$d/scan" ]]; then
                 candidate="$(ssh-keygen -lf "$d/scan" | awk '{print $2}' | sort -u)"
                 if [[ -n "$VERIFIED_HOST_KEY" && "$candidate" != "$VERIFIED_HOST_KEY" ]]; then
@@ -149,7 +152,7 @@ jobs:
               if [[ -z "$VERIFIED_HOST_KEY" ]]; then
                 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o IdentitiesOnly=yes -i "$d/id" "root@$VPS_IP" bash -se -- "$GITHUB_RUN_ID" <<'REMOTE'
           set -eu
-          fp="$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')"
+          fp="$(ssh-keygen -lf /etc/ssh/ssh_host_rsa_key.pub | awk '{print $2}')"
           printf '\n\nOURCLASS HOST VERIFICATION (run %s)\nHostname: %s\nSSH host key: %s\n\n' "$1" "$(hostname)" "$fp" > /dev/tty1
           REMOTE
                 echo 'Verification-only run: confirm the host-key fingerprint shown in the authenticated VNC console. No application secrets have been transmitted.'
@@ -164,7 +167,6 @@ jobs:
           exit 1
 
       - name: Install supported Docker runtime and checkout deployment
-        if: inputs.verified_host_key != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -196,7 +198,6 @@ jobs:
           REMOTE
 
       - name: Configure Gemini and persistent private deployment
-        if: inputs.verified_host_key != ''
         shell: bash
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
@@ -231,7 +232,6 @@ jobs:
           '
 
       - name: Build and start private classroom services
-        if: inputs.verified_host_key != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -255,7 +255,6 @@ jobs:
           REMOTE
 
       - name: Wait for custom domain and enable HTTPS
-        if: inputs.verified_host_key != ''
         shell: bash
         run: |
           set -euo pipefail
