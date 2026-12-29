@@ -4,6 +4,17 @@
 
 **Your AI-powered interactive classroom.** Create interactive lessons with AI teachers and classmates. OurClass is the OurCresta-branded fork of [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC), distributed under its [MIT license](LICENSE).
 
+## Gemini-only local preview
+
+For a low-cost initial lesson, use an eligible Google AI Studio free-tier project with billing disabled. The app cannot guarantee provider quotas or billing. The profile provides only the language-model capability; cloud narration, image/video generation, external search and external document parsing remain disabled until deliberately configured.
+
+1. Install dependencies with `pnpm install` (Node.js 24+, pnpm 10).
+2. Copy `openmaic.gemini.example.yml` to `openmaic.yml`.
+3. In `.env.local`, set `GOOGLE_API_KEY` to your Gemini API key. Never commit or paste credentials into the repository. Set `NEXT_PUBLIC_WORKBENCH_ENABLED=true` and `OPENMAIC_AGENT_RUNTIME_ENABLED=true` to enable the workbench.
+4. Run `pnpm dev`, open the local URL, and create a small lesson on **Data Structures and Algorithms: arrays and linked lists**.
+
+The profile deliberately permits only Gemini 3.5 Flash-Lite; check that your project has access and remaining quota before starting. Do not enable billing just to bypass a free-tier restriction.
+
 The following upstream documentation is preserved for setup, technical reference, and attribution.
 
 ---

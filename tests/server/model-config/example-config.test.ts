@@ -50,6 +50,28 @@ describe('openmaic.yml examples', () => {
     expect(Object.keys(config.providers ?? {})).not.toHaveLength(0);
   });
 
+  it('the OurClass Gemini-only development profile permits one model and no paid media providers', () => {
+    const file = 'openmaic.gemini.example.yml';
+    const text = fs.readFileSync(path.join(ROOT, file), 'utf-8');
+    const config = parseModelConfig(text, { file, env: envFor(text) });
+    expect(config.providers?.gemini.models).toEqual(['gemini-3.5-flash-lite']);
+    expect(Object.keys(config.providers ?? {})).toEqual(['gemini']);
+    expect(config.slots?.llm).toBe('gemini:gemini-3.5-flash-lite');
+    for (const slot of [
+      'tts',
+      'asr',
+      'image',
+      'video',
+      'webSearch',
+      'webFetch',
+      'document',
+    ] as const) {
+      expect(config.slots?.[slot]).toBeNull();
+    }
+    expect(config.lock).toBe('all');
+    expect(config.allowUserKeys).toBe(false);
+  });
+
   const docs = fs
     .readdirSync(DOCS)
     .filter((name) => name.endsWith('.mdx'))

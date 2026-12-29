@@ -1,0 +1,24 @@
+# OurClass: Gemini-only development profile.
+# Copy to openmaic.yml and provide GOOGLE_API_KEY in the environment or .env.local.
+# Use an eligible Google AI Studio free-tier project with billing disabled.
+# This profile limits provider selection; Google controls actual quota and billing.
+providers:
+  gemini:
+    preset: google
+    apiKey: ${GOOGLE_API_KEY}
+    models: [gemini-3.5-flash-lite]
+
+slots:
+  llm: gemini:gemini-3.5-flash-lite
+  # Disable paid/external media and search integrations for the first text lesson.
+  tts: null
+  asr: null
+  image: null
+  video: null
+  webSearch: null
+  webFetch: null
+  document: null
+
+# Do not allow a learner to select a different server-paid provider or model.
+lock: all
+allowUserKeys: false
