@@ -1,0 +1,113 @@
+name: OurClass VPS identity check (no secrets)
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ourclass-vps-identity-check.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ourclass-private-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'Ourcresta/ourclass' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VPS_IP: "201.7.16.232"
+      EXPECTED_HOSTNAME: "vps-intel-8gb-424.hexacraft.in"
+      VERIFIED_HOST_KEY: ""
+    steps:
+      - name: Generate one-time SSH key on the runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os, ipaddress, re
+          assert ipaddress.ip_address(os.environ["VPS_IP"]).version == 4
+          assert ipaddress.ip_address(os.environ["VPS_IP"]).is_global
+          assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{1,252}", os.environ["EXPECTED_HOSTNAME"])
+          assert not os.environ["VERIFIED_HOST_KEY"] or re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", os.environ["VERIFIED_HOST_KEY"])
+          PY
+          umask 077
+          mkdir "$RUNNER_TEMP/ourclass-ssh"
+          ssh-keygen -q -t ed25519 -N '' -C "ourclass-temporary-deploy-${GITHUB_RUN_ID}" -f "$RUNNER_TEMP/ourclass-ssh/id"
+          # Only the PUBLIC key is printed. The private key never leaves this runner.
+          echo 'Add this temporary public key to the new VPS in its control panel:'
+          cat "$RUNNER_TEMP/ourclass-ssh/id.pub"
+          echo "Waiting for deployment authorization; the key will be discarded on completion."
+
+      - name: Wait for SSH access and verify VPS identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/ourclass-ssh"
+          deadline=$((SECONDS+900))
+          while (( SECONDS < deadline )); do
+            if [[ ! -s "$d/known_hosts" ]]; then
+              ssh-keyscan -T 5 -t ed25519 "$VPS_IP" 2>/dev/null > "$d/scan" || true
+              if [[ -s "$d/scan" ]]; then
+                candidate="$(ssh-keygen -lf "$d/scan" | awk '{print $2}' | sort -u)"
+                if [[ -n "$VERIFIED_HOST_KEY" && "$candidate" != "$VERIFIED_HOST_KEY" ]]; then
+                  echo 'ERROR: Host fingerprint does not match the authenticated console. Refusing access.'
+                  exit 1
+                fi
+                [[ "$candidate" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] || { echo 'Unexpected host-key response.'; exit 1; }
+                mv "$d/scan" "$d/known_hosts"
+                printf 'SSH candidate host fingerprint: %s\n' "$candidate"
+              fi
+            fi
+            if [[ -s "$d/known_hosts" ]] && ssh -o LogLevel=ERROR -o BatchMode=yes -o ConnectTimeout=7 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o IdentitiesOnly=yes -i "$d/id" "root@$VPS_IP" 'id -u; hostname; head -1 /etc/os-release' > "$d/identity" 2>/dev/null; then
+              mapfile -t identity < "$d/identity"
+              touch "$d/authorized"
+              [[ "${identity[0]}" == "0" ]]
+              actual="${identity[1]}"
+              if [[ "$actual" != "$EXPECTED_HOSTNAME" && "$actual" != "${EXPECTED_HOSTNAME%%.*}" ]]; then
+                echo 'Hostname mismatch. Stopping before transmitting any application secrets.'
+                exit 1
+              fi
+              [[ "${identity[2]}" == *Ubuntu* ]]
+              echo 'SSH administrator access and expected Ubuntu server hostname confirmed.'
+              if [[ -z "$VERIFIED_HOST_KEY" ]]; then
+                ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o IdentitiesOnly=yes -i "$d/id" "root@$VPS_IP" bash -se -- "$GITHUB_RUN_ID" <<'REMOTE'
+          set -eu
+          fp="$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')"
+          printf '\n\nOURCLASS HOST VERIFICATION (run %s)\nHostname: %s\nSSH host key: %s\n\n' "$1" "$(hostname)" "$fp" > /dev/tty1
+          REMOTE
+                echo 'Verification-only run: confirm the host-key fingerprint shown in the authenticated VNC console. No application secrets have been transmitted.'
+              else
+                echo 'SSH host fingerprint matches the independently verified console.'
+              fi
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'The temporary key was not authorized by the VPS before the deadline.'
+          exit 1
+
+      - name: Revoke temporary key and discard private key
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/ourclass-ssh"
+          if [[ -s "$d/id.pub" && -s "$d/known_hosts" && -f "$d/authorized" ]]; then
+            blob="$(awk '{print $2}' "$d/id.pub")"
+            ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o IdentitiesOnly=yes -i "$d/id" "root@$VPS_IP" bash -se -- "$blob" <<'REMOTE' || echo 'Remote key removal could not be verified; remove the temporary public key in the provider panel.'
+          set -euo pipefail
+          umask 077
+          f="$HOME/.ssh/authorized_keys"
+          if [[ -f "$f" ]]; then
+            tmp="$(mktemp "$HOME/.ssh/authorized_keys.XXXXXX")"
+            awk -v blob="$1" 'index($0,blob)==0' "$f" > "$tmp"
+            chmod 600 "$tmp"
+            mv "$tmp" "$f"
+          fi
+          echo 'Temporary key removed from authorized_keys.'
+          REMOTE
+          fi
+          rm -f "$d/id" "$d/id.pub" "$d/known_hosts" "$d/scan" "$d/identity" "$d/authorized"
