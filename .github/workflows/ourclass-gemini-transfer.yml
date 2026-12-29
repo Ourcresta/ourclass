@@ -7,7 +7,7 @@ permissions:
   contents: write
 jobs:
   transfer:
-    if: github.repository == 'Ourcresta/ourclass' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Encrypt Gemini secret for verified OurClass VPS'
+    if: github.repository == 'Ourcresta/ourclass' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Retry encrypted OurClass configuration transfer with updated secret'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -25,9 +25,11 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          [[ "$GOOGLE_API_KEY" =~ ^[A-Za-z0-9_-]{20,128}$ ]] || { echo 'The configured Gemini secret is missing or not in the expected format.'; exit 1; }
-          printf '%s\n' "$GOOGLE_API_KEY" | age -r "$RECIPIENT" -o "$RUNNER_TEMP/gemini.age"
-          unset GOOGLE_API_KEY
+          [[ -n "$GOOGLE_API_KEY" ]] || { echo 'GitHub secret is absent from this run.'; exit 1; }
+          key="$(python3 -c 'import os; print(os.environ["GOOGLE_API_KEY"].strip())')"
+          [[ "$key" =~ ^[A-Za-z0-9_-]{20,128}$ ]] || { echo 'Secret is present but is not a standalone API-key value after trimming whitespace.'; exit 1; }
+          printf '%s\n' "$key" | age -r "$RECIPIENT" -o "$RUNNER_TEMP/gemini.age"
+          unset GOOGLE_API_KEY key
           test -s "$RUNNER_TEMP/gemini.age"
           echo 'Encrypted payload prepared for the VPS public key. No plaintext key was printed.'
       - name: Publish temporary ciphertext only
