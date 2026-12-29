@@ -1,0 +1,139 @@
+name: OurClass Gemini DSA preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ourclass-gemini-preview
+  cancel-in-progress: false
+
+jobs:
+  classroom:
+    if: github.repository == 'Ourcresta/ourclass' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: openmaic
+          POSTGRES_USER: openmaic
+          POSTGRES_PASSWORD: openmaic-e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U openmaic -d openmaic"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://openmaic:openmaic-e2e@127.0.0.1:5432/openmaic
+      OWNER_SINGLE_USER: 'true'
+      NEXT_PUBLIC_WORKBENCH_ENABLED: 'true'
+      OPENMAIC_AGENT_RUNTIME_ENABLED: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install chromium
+      - name: Generate one DSA classroom and capture preview
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GOOGLE_API_KEY" ]; then
+            echo 'The GOOGLE_API_KEY repository secret is missing.'
+            exit 1
+          fi
+          cp openmaic.gemini.example.yml openmaic.yml
+          mkdir -p preview-output
+          # Bind to loopback only. Never upload the server log, environment,
+          # database, browser traces, provider responses or resolved settings.
+          pnpm dev --hostname 127.0.0.1 --port 3002 > "$RUNNER_TEMP/ourclass-preview-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          node --input-type=module <<'JS'
+          import { writeFile, appendFile } from 'node:fs/promises';
+          import { chromium } from '@playwright/test';
+          import { setTimeout as sleep } from 'node:timers/promises';
+
+          const base = 'http://127.0.0.1:3002';
+          const requirement = 'Teach an introductory Data Structures and Algorithms lesson in English on arrays versus singly linked lists. Create two concise text/diagram slides with an example of indexed access and insertion, time complexity, then one short multiple-choice quiz with explanations. Keep it beginner-friendly. Do not request images, audio, videos or external sources.';
+          const safe = (value) => String(value ?? '').replaceAll(process.env.GOOGLE_API_KEY, '[REDACTED]').replace(/AIza[A-Za-z0-9_-]+/g, '[REDACTED]').slice(0, 350);
+          async function request(path, options) {
+            const response = await fetch(base + path, { ...options, signal: AbortSignal.timeout(180_000) });
+            const body = await response.json();
+            if (!response.ok || !body.success) throw new Error(`OurClass ${response.status}: ${safe(body.code || body.errorCode || 'request failed')}`);
+            return body;
+          }
+          let browser;
+          try {
+            // Let the first dev-server compilation and database initialization finish.
+            const readyDeadline = Date.now() + 240_000;
+            let ready = false;
+            while (Date.now() < readyDeadline) {
+              try {
+                const response = await fetch(base, { signal: AbortSignal.timeout(45_000) });
+                if (response.ok) { ready = true; break; }
+              } catch { /* starting */ }
+              await sleep(3000);
+            }
+            if (!ready) throw new Error('Local OurClass server did not become ready.');
+            console.log('OurClass server ready. Submitting DSA lesson.');
+            let job = await request('/api/generate-classroom', {
+              method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ requirement }),
+            });
+            if (!/^[a-zA-Z0-9_-]+$/.test(job.jobId)) throw new Error('Invalid job ID');
+            const jobDeadline = Date.now() + 10 * 60_000;
+            let last = '';
+            while (!job.done && Date.now() < jobDeadline) {
+              await sleep(5000);
+              job = await request('/api/generate-classroom/' + job.jobId);
+              const progress = `${job.status}: ${job.step} (${job.scenesGenerated ?? 0}/${job.totalScenes ?? '?'})`;
+              if (progress !== last) { console.log(progress); last = progress; }
+            }
+            if (job.status !== 'succeeded' || !job.result?.classroomId || !(job.result.scenesCount > 0)) {
+              throw new Error(`Classroom generation did not complete: ${safe(job.error || job.status)}`);
+            }
+            console.log(`Gemini classroom generated ${job.result.scenesCount} scene(s).`);
+            const summary = { model: 'gemini-3.5-flash-lite', topic: 'Arrays and singly linked lists', scenes: job.result.scenesCount, generation: 'succeeded' };
+            await writeFile('preview-output/result.json', JSON.stringify(summary, null, 2));
+            await appendFile(process.env.GITHUB_STEP_SUMMARY, `## OurClass Gemini DSA test\n\n- Model: ${summary.model}\n- Topic: ${summary.topic}\n- Generated scenes: ${summary.scenes}\n- Generation: succeeded\n`);
+            browser = await chromium.launch({ headless: true });
+            const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+            const id = encodeURIComponent(job.result.classroomId);
+            await page.goto(`${base}/classroom/${id}`, { timeout: 180_000, waitUntil: 'domcontentloaded' });
+            await page.getByTestId('classroom-canvas-region').waitFor({ state: 'visible', timeout: 90_000 });
+            await page.evaluate(() => document.fonts.ready);
+            await page.screenshot({ path: 'preview-output/OurClass-DSA.png', animations: 'disabled' });
+            await appendFile(process.env.GITHUB_STEP_SUMMARY, '- Rendered classroom: succeeded\n');
+          } catch (error) {
+            console.error(safe(error?.message || 'Preview failed'));
+            process.exitCode = 1;
+          } finally {
+            await browser?.close();
+          }
+          JS
+      - name: Save classroom preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OurClass-DSA-preview
+          path: |
+            preview-output/result.json
+            preview-output/OurClass-DSA.png
+          if-no-files-found: ignore
+          retention-days: 1
