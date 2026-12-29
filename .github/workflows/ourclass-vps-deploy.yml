@@ -3,19 +3,15 @@ name: OurClass private VPS deployment
 on:
   workflow_dispatch:
     inputs:
-      vps_ip:
-        description: 'Public IPv4 address confirmed in the hosting control panel'
-        required: true
-        type: string
-      expected_hostname:
-        description: 'VPS hostname displayed in the hosting control panel'
-        required: true
-        type: string
       verified_host_key:
-        description: 'SSH SHA256 fingerprint independently verified from the authenticated VPS console; leave blank for verification ONLY'
-        required: false
-        default: ''
+        description: 'SSH SHA256 fingerprint independently verified through HexaCraft support or authenticated VPS console'
+        required: true
         type: string
+      use_temporary_password:
+        description: 'Use user-provided temporary password only for bootstrapping a one-time key'
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -30,8 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 65
     env:
-      VPS_IP: ${{ inputs.vps_ip }}
-      EXPECTED_HOSTNAME: ${{ inputs.expected_hostname }}
+      VPS_IP: "201.7.16.232"
+      EXPECTED_HOSTNAME: "vps-intel-8gb-424.hexacraft.in"
       VERIFIED_HOST_KEY: ${{ inputs.verified_host_key }}
     steps:
       - name: Generate one-time SSH key on the runner
@@ -43,7 +39,7 @@ jobs:
           assert ipaddress.ip_address(os.environ["VPS_IP"]).version == 4
           assert ipaddress.ip_address(os.environ["VPS_IP"]).is_global
           assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{1,252}", os.environ["EXPECTED_HOSTNAME"])
-          assert not os.environ["VERIFIED_HOST_KEY"] or re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", os.environ["VERIFIED_HOST_KEY"])
+          assert re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", os.environ["VERIFIED_HOST_KEY"])
           PY
           umask 077
           mkdir "$RUNNER_TEMP/ourclass-ssh"
@@ -52,6 +48,72 @@ jobs:
           echo 'Add this temporary public key to the new VPS in its control panel:'
           cat "$RUNNER_TEMP/ourclass-ssh/id.pub"
           echo "Waiting for deployment authorization; the key will be discarded on completion."
+
+      - name: Pin independently verified VPS key before password bootstrap
+        if: inputs.use_temporary_password
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/ourclass-ssh"
+          [[ "$VERIFIED_HOST_KEY" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]]
+          ssh-keyscan -T 10 -t ed25519 "$VPS_IP" 2>/dev/null > "$d/scan"
+          candidate="$(ssh-keygen -lf "$d/scan" | awk '{print $2}' | sort -u)"
+          if [[ "$candidate" != "$VERIFIED_HOST_KEY" ]]; then
+            echo 'SSH host fingerprint mismatch: refusing password authentication.'
+            exit 1
+          fi
+          mv "$d/scan" "$d/known_hosts"
+          echo 'Independent host fingerprint matched. Password bootstrap may proceed.'
+
+      - name: Authorize ephemeral deployment key using temporary password
+        if: inputs.use_temporary_password
+        shell: bash
+        env:
+          OURCLASS_VPS_TEMP_PASSWORD: ${{ secrets.OURCLASS_VPS_TEMP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/ourclass-ssh"
+          test -s "$d/known_hosts"
+          [[ "$(ssh-keygen -lf "$d/known_hosts" | awk '{print $2}' | sort -u)" == "$VERIFIED_HOST_KEY" ]]
+          [[ -n "$OURCLASS_VPS_TEMP_PASSWORD" ]] || { echo 'Temporary password secret missing.'; exit 1; }
+          umask 077
+          cat > "$d/askpass" <<'ASKPASS'
+          #!/bin/sh
+          printf '%s\n' "$OURCLASS_VPS_TEMP_PASSWORD"
+          ASKPASS
+          chmod 700 "$d/askpass"
+          trap 'rm -f "$d/askpass"' EXIT
+          blob="$(awk '{print $2}' "$d/id.pub")"
+          [[ "$blob" =~ ^[A-Za-z0-9+/=]+$ ]]
+          SSH_ASKPASS="$d/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=:0 ssh -T \
+            -o BatchMode=no -o LogLevel=ERROR -o ConnectTimeout=10 \
+            -o NumberOfPasswordPrompts=1 -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no -o HostKeyAlgorithms=ssh-ed25519 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \
+            "root@$VPS_IP" bash -se -- "$blob" "$EXPECTED_HOSTNAME" "$GITHUB_RUN_ID" <<'REMOTE'
+          set -euo pipefail
+          test "$(id -u)" = 0
+          actual="$(hostname)"
+          [[ "$actual" == "$2" || "$actual" == "${2%%.*}" ]]
+          grep -q Ubuntu /etc/os-release
+          [[ "$1" =~ ^[A-Za-z0-9+/=]+$ && "$3" =~ ^[0-9]+$ ]]
+          umask 077
+          test ! -L "$HOME/.ssh"
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          f="$HOME/.ssh/authorized_keys"
+          test ! -L "$f"
+          touch "$f"
+          chmod 600 "$f"
+          line="ssh-ed25519 $1 ourclass-temporary-deploy-$3"
+          grep -Fqx -- "$line" "$f" || printf '\n%s\n' "$line" >> "$f"
+          echo 'Temporary SSH public key added. No application credentials transmitted.'
+          REMOTE
+          touch "$d/authorized"
+          unset OURCLASS_VPS_TEMP_PASSWORD
+          rm -f "$d/askpass"
+          trap - EXIT
+          echo 'Password bootstrap finished. All remaining steps use the ephemeral SSH key.'
 
       - name: Wait for SSH access and verify VPS identity
         shell: bash
@@ -230,7 +292,7 @@ jobs:
         run: |
           set -eu
           d="$RUNNER_TEMP/ourclass-ssh"
-          if [[ -s "$d/id.pub" && -s "$d/known_hosts" && -f "$d/authorized" ]]; then
+          if [[ -s "$d/id.pub" && -s "$d/known_hosts" ]]; then
             blob="$(awk '{print $2}' "$d/id.pub")"
             ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o IdentitiesOnly=yes -i "$d/id" "root@$VPS_IP" bash -se -- "$blob" <<'REMOTE' || echo 'Remote key removal could not be verified; remove the temporary public key in the provider panel.'
           set -euo pipefail
@@ -245,4 +307,4 @@ jobs:
           echo 'Temporary key removed from authorized_keys.'
           REMOTE
           fi
-          rm -f "$d/id" "$d/id.pub" "$d/known_hosts" "$d/scan" "$d/identity" "$d/authorized"
+          rm -f "$d/id" "$d/id.pub" "$d/known_hosts" "$d/scan" "$d/identity" "$d/authorized" "$d/askpass"
