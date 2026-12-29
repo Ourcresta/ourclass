@@ -1,0 +1,7 @@
+classrooms.ourshiksha.com {
+    encode zstd gzip
+    reverse_proxy app:3000 {
+        # Only trust the immediate proxy's observed client address.
+        header_up X-Real-IP {remote_host}
+    }
+}
