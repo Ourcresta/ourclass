@@ -1,0 +1,42 @@
+# Opt-in overlay; use with compose.yaml and the protected local-tts.env.
+# Nothing is published to the host. Only app can reach the speech service.
+services:
+  app:
+    environment:
+      OURCLASS_TTS_API_KEY: ${OURCLASS_TTS_API_KEY:?Run enable-local-tts.sh first}
+      TTS_REQUEST_TIMEOUT_MS: '180000'
+    volumes:
+      - ../../openmaic.gemini-kokoro.example.yml:/app/openmaic.yml:ro
+    networks:
+      - default
+      - speech-private
+
+  kokoro:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.11.1
+    environment:
+      API_KEYS: '["${OURCLASS_TTS_API_KEY:?Run enable-local-tts.sh first}"]'
+      API_LOG_LEVEL: WARNING
+      USE_GPU: 'false'
+      DEVICE_TYPE: cpu
+      WEB_CONCURRENCY: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      HF_HUB_OFFLINE: '1'
+    networks:
+      - speech-private
+    cpus: 1.0
+    mem_limit: 3g
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ['CMD', 'python', '-c', 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8880/health", timeout=5).close()']
+      interval: 15s
+      timeout: 8s
+      start_period: 90s
+      retries: 8
+    restart: unless-stopped
+
+networks:
+  speech-private:
+    internal: true

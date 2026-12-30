@@ -17,6 +17,14 @@ if [[ -z "$ip" || "$resolved" != "$ip" ]]; then
 fi
 echo "DNS verified: $domain -> $ip"
 c=(docker compose --env-file "$env_file" -f deploy/milesweb/compose.yaml)
+tts_env="$HOME/.config/ourclass/local-tts.env"
+if [[ -e "$tts_env" || -L "$tts_env" ]]; then
+  if [[ ! -f "$tts_env" || -L "$tts_env" || "$(stat -c '%a' "$tts_env")" != 600 ]]; then
+    echo 'Local TTS environment requires permission mode 600.' >&2
+    exit 1
+  fi
+  c+=(--env-file "$tts_env" -f deploy/milesweb/compose.tts.yaml)
+fi
 "${c[@]}" config --quiet
 if ! "${c[@]}" exec -T app node -e "fetch('http://127.0.0.1:3000/api/health').then(async r=>{const j=await r.json();process.exit(r.ok&&j.success&&j.accessCodeConfigured?0:1)}).catch(()=>process.exit(1))"; then
   echo 'App health or private access code configuration could not be verified. No proxy started.' >&2
