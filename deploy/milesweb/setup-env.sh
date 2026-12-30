@@ -10,9 +10,10 @@ if [[ -e "$env_file" ]]; then
   printf 'Refusing to overwrite existing secrets: %s\n' "$env_file" >&2
   exit 1
 fi
-read -rsp 'Gemini API key (input hidden): ' google_key
+IFS= read -rsp 'Gemini API key (input hidden): ' google_key
+google_key="${google_key%$'\r'}"
 printf '\n'
-if [[ ! "$google_key" =~ ^[A-Za-z0-9_-]+$ ]]; then
+if [[ ! "$google_key" =~ ^[A-Za-z0-9._+/=-]{20,4096}$ ]]; then
   printf 'Invalid or empty key. Nothing written.\n' >&2
   exit 1
 fi
