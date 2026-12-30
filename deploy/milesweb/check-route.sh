@@ -21,8 +21,13 @@ c=(docker compose --env-file "$HOME/.config/ourclass/milesweb.env" -f deploy/mil
     process.exitCode = 1;
   }
 })();'
-python3 -u - <<'PY'
-import secrets, time
+ip="$(ip -4 -o addr show dev eth0 scope global | awk 'NR==1 {split($4,a,"/"); print a[1]}')"
+[[ -n "$ip" ]] || { echo 'No IPv4 address on eth0; cannot test route.' >&2; exit 1; }
+python3 -u - "$ip" <<'PY'
+import ipaddress, secrets, sys, time
+ip = str(ipaddress.IPv4Address(sys.argv[1]))
+if not ipaddress.IPv4Address(ip).is_global:
+    raise SystemExit("VPS address is not publicly routable.")
 from http.server import HTTPServer, BaseHTTPRequestHandler
 marker = secrets.token_hex(16)
 body = ("OurClass VPS route check: " + marker + "\n").encode("ascii")
@@ -40,12 +45,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 try:
-    server = HTTPServer(("0.0.0.0", 80), Handler)
+    server = HTTPServer((ip, 80), Handler)
 except OSError as e:
     print("Cannot start temporary route check on port 80: " + str(e))
     raise SystemExit(1)
 server.timeout = 1
-print("Open in a new Windows browser tab: http://201.7.16.232/ourclass-route-check")
+print("Open in a new Windows browser tab: http://" + ip + "/ourclass-route-check")
 print("Expected public routing code: " + marker)
 print("Only this harmless marker is exposed, for 15 minutes. Press Ctrl+C to stop.")
 deadline = time.monotonic() + 900
