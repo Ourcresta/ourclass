@@ -1,71 +1,21 @@
-name: OurClass one-time encrypted Gemini setup
-
+name: Remove consumed OurClass encrypted transfer
 on:
   push:
     branches: [main]
     paths: ['.github/workflows/ourclass-gemini-transfer.yml']
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
-  transfer:
+  cleanup:
     if: github.repository == 'Ourcresta/ourclass' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Install age
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
-
-      - name: Check Google authorization and encrypt for the VPS
-        env:
-          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
-          AGE_RECIPIENT: age1sahgclvgufwrwgcqvjkv87geyx79tg3h9z6nf4xk6mhls3unlsrs7zp505
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          python3 - <<'PY'
-          import os, re, sys, urllib.request, urllib.error, subprocess
-          key = os.environ.get("GOOGLE_API_KEY", "").strip()
-          if not re.fullmatch(r"[A-Za-z0-9._+/=-]{20,4096}", key):
-              sys.exit("Stored secret is missing or has unsupported characters. Nothing transferred.")
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self, req, fp, code, msg, headers, newurl):
-                  return None
-          req = urllib.request.Request(
-              "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
-              headers={"x-goog-api-key": key},
-          )
-          try:
-              with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as result:
-                  if result.status != 200:
-                      sys.exit("Google authorization not confirmed.")
-          except urllib.error.HTTPError as e:
-              sys.exit("Google models endpoint HTTP status: " + str(e.code) + ". Nothing transferred.")
-          except Exception:
-              sys.exit("Google connection could not be verified. Nothing transferred.")
-          dest = os.path.join(os.environ["RUNNER_TEMP"], "ourclass-gemini.age")
-          p = subprocess.run(
-              ["age", "-a", "-r", os.environ["AGE_RECIPIENT"], "-o", dest],
-              input=(key + "\n").encode("ascii"), capture_output=True,
-          )
-          if p.returncode:
-              sys.exit("Encryption failed. Nothing transferred.")
-          print("Gemini authorization verified; encrypted envelope created.")
-          PY
-
-      - name: Publish temporary encrypted envelope (no plaintext)
+      - name: Delete the consumed encrypted release and tag
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
         run: |
           set -euo pipefail
-          gh release create "ourclass-gemini-transfer-${GITHUB_RUN_ID}" \
-            "$RUNNER_TEMP/ourclass-gemini.age" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --prerelease --title "Temporary encrypted OurClass setup" \
-            --notes "One-time age-encrypted envelope. Only the designated VPS has the decryption key. Remove after installation."
-          rm -f "$RUNNER_TEMP/ourclass-gemini.age"
-          echo "Encrypted envelope ready for VPS download."
+          gh release delete ourclass-gemini-transfer-52712751672 --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+          echo "Temporary encrypted release and tag deleted."
