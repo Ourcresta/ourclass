@@ -66,7 +66,14 @@ RUN NODE_OPTIONS="--max-old-space-size=768 --max-semi-space-size=4" pnpm --recur
 
 # Keep locally generated package outputs from overwriting the compiled workspace.
 COPY --exclude=packages . .
-RUN pnpm build
+# The private VPS can opt into a larger Node heap for Next.js production
+# compilation/type checking. Keep this scoped to the build, not the runtime.
+ARG BUILD_NODE_HEAP_MB=""
+RUN if [ -n "$BUILD_NODE_HEAP_MB" ]; then \
+      NODE_OPTIONS="--max-old-space-size=$BUILD_NODE_HEAP_MB" pnpm build; \
+    else \
+      pnpm build; \
+    fi
 
 # The Runtime (`node runtime/run.mjs`) and the launcher of both, in the same tree.
 RUN node scripts/collect-runtime.mjs .next/standalone
