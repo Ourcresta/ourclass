@@ -201,7 +201,7 @@ jobs:
           OURCLASS_ACCESS_CODE: ${{ secrets.OURCLASS_ACCESS_CODE }}
         run: |
           set -euo pipefail
-          [[ "$GOOGLE_API_KEY" =~ ^[A-Za-z0-9_-]+$ ]] || { echo 'Gemini secret missing or invalid.'; exit 1; }
+          [[ "$GOOGLE_API_KEY" =~ ^[A-Za-z0-9._+/=-]{20,4096}$ ]] || { echo 'Gemini secret missing or invalid.'; exit 1; }
           # Optional user-chosen code is restricted to a safe, strong format.
           if [[ -n "$OURCLASS_ACCESS_CODE" && ! "$OURCLASS_ACCESS_CODE" =~ ^[A-Za-z0-9_-]{20,128}$ ]]; then
             echo 'OURCLASS_ACCESS_CODE must be at least 20 characters using letters, digits, underscore or hyphen.'
