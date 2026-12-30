@@ -5,6 +5,7 @@ services:
     build:
       context: ../..
       args:
+        BUILD_NODE_HEAP_MB: '5120'
         NEXT_PUBLIC_ENABLE_VIDEO_EXPORT: 'false'
         NEXT_PUBLIC_WORKBENCH_ENABLED: 'true'
     environment:
