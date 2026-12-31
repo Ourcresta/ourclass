@@ -2,6 +2,7 @@
 # Start the private pilot only. Do not publish any HTTP/HTTPS ports.
 set -euo pipefail
 umask 077
+unset GROQ_API_KEY OURCLASS_LLM_PRIMARY OURCLASS_LLM_FALLBACK
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 env_file="$HOME/.config/ourclass/milesweb.env"
 if [[ ! -f "$env_file" || -L "$env_file" || "$(stat -c '%a' "$env_file")" != 600 ]]; then
@@ -16,6 +17,14 @@ if [[ -e "$tts_env" || -L "$tts_env" ]]; then
     exit 1
   fi
   c+=(--env-file "$tts_env" -f deploy/milesweb/compose.tts.yaml)
+fi
+groq_env="$HOME/.config/ourclass/groq.env"
+if [[ -e "$groq_env" || -L "$groq_env" ]]; then
+  if [[ ! -f "$tts_env" || ! -f "$groq_env" || -L "$groq_env" || "$(stat -c '%a' "$groq_env")" != 600 ]]; then
+    echo 'Groq requires the local TTS profile and a private Groq environment (mode 600).' >&2
+    exit 1
+  fi
+  c+=(--env-file "$groq_env" -f deploy/milesweb/compose.groq.yaml)
 fi
 "${c[@]}" config --quiet
 echo 'Building OurClass. This may take several minutes.'

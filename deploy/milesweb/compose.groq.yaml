@@ -1,0 +1,10 @@
+# Opt-in overlay after compose.yaml and compose.tts.yaml; secrets are not passed
+# to the database, proxy or speech service and no additional ports are exposed.
+services:
+  app:
+    environment:
+      GROQ_API_KEY: ${GROQ_API_KEY:?Run enable-groq.sh first}
+      OURCLASS_LLM_PRIMARY: ${OURCLASS_LLM_PRIMARY:?Run enable-groq.sh first}
+      OURCLASS_LLM_FALLBACK: ${OURCLASS_LLM_FALLBACK:?Run enable-groq.sh first}
+    volumes:
+      - ../../openmaic.gemini-groq-kokoro.example.yml:/app/openmaic.yml:ro

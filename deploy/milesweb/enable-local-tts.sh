@@ -18,6 +18,10 @@ base=(docker compose --env-file "$env_file" -f deploy/milesweb/compose.yaml)
 app_health='fetch("http://127.0.0.1:3000/api/health").then(async r=>{const j=await r.json();process.exit(r.ok&&j.success&&j.accessCodeConfigured?0:1)}).catch(()=>process.exit(1))'
 "${base[@]}" config --quiet
 if [[ "$mode" == disable ]]; then
+  if [[ -e "$conf/groq.env" || -L "$conf/groq.env" ]]; then
+    echo 'Disable Groq first with enable-groq.sh disable; Groq uses the Kokoro profile.' >&2
+    exit 1
+  fi
   private_file "$tts_env" || { echo 'Local speech is not enabled (no private TTS environment).'; exit 1; }
   overlay=("${base[@]}" --env-file "$tts_env" -f deploy/milesweb/compose.tts.yaml)
   echo 'Reverting only the OurClass application to the text-only profile.'

@@ -2,6 +2,7 @@
 # Publish only the existing healthy private OurClass instance behind HTTPS.
 set -euo pipefail
 umask 077
+unset GROQ_API_KEY OURCLASS_LLM_PRIMARY OURCLASS_LLM_FALLBACK
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 domain=classrooms.ourshiksha.com
 env_file="$HOME/.config/ourclass/milesweb.env"
@@ -24,6 +25,14 @@ if [[ -e "$tts_env" || -L "$tts_env" ]]; then
     exit 1
   fi
   c+=(--env-file "$tts_env" -f deploy/milesweb/compose.tts.yaml)
+fi
+groq_env="$HOME/.config/ourclass/groq.env"
+if [[ -e "$groq_env" || -L "$groq_env" ]]; then
+  if [[ ! -f "$tts_env" || ! -f "$groq_env" || -L "$groq_env" || "$(stat -c '%a' "$groq_env")" != 600 ]]; then
+    echo 'Groq requires the local TTS profile and a private Groq environment (mode 600).' >&2
+    exit 1
+  fi
+  c+=(--env-file "$groq_env" -f deploy/milesweb/compose.groq.yaml)
 fi
 "${c[@]}" config --quiet
 if ! "${c[@]}" exec -T app node -e "fetch('http://127.0.0.1:3000/api/health').then(async r=>{const j=await r.json();process.exit(r.ok&&j.success&&j.accessCodeConfigured?0:1)}).catch(()=>process.exit(1))"; then

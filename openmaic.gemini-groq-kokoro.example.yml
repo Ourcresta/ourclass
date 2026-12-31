@@ -1,0 +1,41 @@
+# Opt-in Gemini/Groq text routing; local Kokoro continues to generate speech.
+providers:
+  gemini:
+    preset: google
+    apiKey: ${GOOGLE_API_KEY}
+    models: [gemini-3.5-flash-lite]
+  groq:
+    name: Groq (GPT-OSS 120B)
+    preset: openai-compatible
+    baseUrl: https://api.groq.com/openai/v1
+    apiKey: ${GROQ_API_KEY}
+    models:
+      - { id: openai/gpt-oss-120b, vision: false }
+    modelContextWindows:
+      openai/gpt-oss-120b: 131072
+  local-speech:
+    name: Kokoro (local CPU)
+    preset: openai-tts
+    baseUrl: http://kokoro:8880/v1
+    apiKey: ${OURCLASS_TTS_API_KEY}
+    models: [kokoro]
+    options:
+      defaultVoice: am_michael
+    voices:
+      - { id: am_michael, name: Michael, language: en-US, gender: male }
+      - { id: am_adam, name: Adam, language: en-US, gender: male }
+      - { id: af_heart, name: Heart, language: en-US, gender: female }
+
+slots:
+  llm:
+    model: ${OURCLASS_LLM_PRIMARY}
+    fallback: ${OURCLASS_LLM_FALLBACK}
+  tts: local-speech:kokoro
+  asr: null
+  image: null
+  video: null
+  webSearch: null
+  webFetch: null
+  document: null
+lock: all
+allowUserKeys: false
